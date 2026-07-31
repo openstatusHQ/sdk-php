@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Pinned Buf-generated PHP archive for buf.build/openstatus/api.
-# To upgrade: change this line, run `composer regen`, commit the result.
-readonly BUF_PHP_VERSION="v35.0-7d7b7047611f.1"
+# BSR commit the vendored code was generated from. The archive is fetched by
+# label, so this is the only marker cron can diff to detect schema movement.
+readonly BUF_SCHEMA_COMMIT="65e5c3248a1e"
 
-URL="https://buf.build/gen/archive/openstatus/api/protocolbuffers/php/${BUF_PHP_VERSION}.zip"
+URL="https://buf.build/gen/archive/openstatus/api/protocolbuffers/php/main.zip"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
@@ -19,6 +19,6 @@ mkdir -p "$ROOT/src/Gen"
 mv "$TMP/api_php/Openstatus" "$ROOT/src/Gen/Openstatus"
 mv "$TMP/api_php/GPBMetadata" "$ROOT/src/Gen/GPBMetadata"
 
-echo "${BUF_PHP_VERSION}" > "$ROOT/src/Gen/VERSION"
+echo "${BUF_SCHEMA_COMMIT}" > "$ROOT/src/Gen/VERSION"
 
-echo "Regenerated src/Gen from ${BUF_PHP_VERSION}"
+echo "Regenerated src/Gen from ${BUF_SCHEMA_COMMIT}"
