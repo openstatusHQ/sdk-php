@@ -3,7 +3,7 @@ set -euo pipefail
 
 # BSR commit the vendored code was generated from. The archive is fetched by
 # label, so this is the only marker cron can diff to detect schema movement.
-readonly BUF_SCHEMA_COMMIT="65e5c3248a1e"
+readonly BUF_SCHEMA_COMMIT="7d7b7047611f"
 
 URL="https://buf.build/gen/archive/openstatus/api/protocolbuffers/php/main.zip"
 
