@@ -36,74 +36,54 @@ jobs:
         env:
           OVERRIDE: ${{ github.event.inputs.commit }}
         run: |
+          resolved="$(buf registry module commit resolve \
+            buf.build/openstatus/api:main --format json)"
+          commit="$(printf '%s' "$resolved" | jq -r '.commit')"
+          source_url="$(printf '%s' "$resolved" | jq -r '.source_control_url')"
+
           if [ -n "$OVERRIDE" ]; then
             commit="$OVERRIDE"
-          else
-            version="$(buf registry sdk version \
-              --module=buf.build/openstatus/api \
-              --plugin=buf.build/protocolbuffers/python)"
-            commit="${version##*+}"
-            [ "$commit" = "$version" ] && commit=""
           fi
-          if [ -z "$commit" ]; then
+
+          if [ -z "$commit" ] || [ "$commit" = "null" ]; then
             echo "::error::schema commit discovery returned empty"
             exit 1
           fi
+
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-
-      - name: Decide whether to regen
-        id: check
-        env:
-          RESOLVED: ${{ steps.schema.outputs.commit }}
-          OVERRIDE: ${{ github.event.inputs.commit }}
-        run: |
-          vendored="$(sed -n 's|^readonly BUF_SCHEMA_COMMIT="\(.*\)"$|\1|p' scripts/regen.sh)"
-          if [ -n "$OVERRIDE" ] || [ "$vendored" != "$RESOLVED" ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "schema commit $vendored unchanged; nothing to do"
-          fi
-
-      - name: Record resolved schema commit
-        if: steps.check.outputs.changed == 'true'
-        env:
-          RESOLVED: ${{ steps.schema.outputs.commit }}
-        run: |
-          sed -i "s|^readonly BUF_SCHEMA_COMMIT=.*|readonly BUF_SCHEMA_COMMIT=\"${RESOLVED}\"|" scripts/regen.sh
+          echo "source_control_url=$source_url" >> "$GITHUB_OUTPUT"
 
       - name: Run regen
-        if: steps.check.outputs.changed == 'true'
-        run: bash scripts/regen.sh
+        env:
+          RESOLVED: ${{ steps.schema.outputs.commit }}
+        run: bash scripts/regen.sh "$RESOLVED"
 
       - name: Install dependencies
-        if: steps.check.outputs.changed == 'true'
         run: composer install --prefer-dist --no-progress --no-interaction
 
       - name: Static analysis
-        if: steps.check.outputs.changed == 'true'
         run: composer analyse
 
       - name: Unit tests
-        if: steps.check.outputs.changed == 'true'
         run: composer test -- --testsuite unit
 
       - name: Open PR if anything changed
-        if: steps.check.outputs.changed == 'true'
         uses: peter-evans/create-pull-request@v6
         with:
           token: ${{ secrets.SDK_BOT_TOKEN || github.token }}
-          commit-message: 'chore: regen src/Gen from buf archive'
-          title: 'chore: regen src/Gen from buf archive'
+          commit-message: 'chore: regen src/Gen from schema commit ${{ steps.schema.outputs.commit }}'
+          title: 'chore: regen src/Gen from schema commit ${{ steps.schema.outputs.commit }}'
           body: |
             Automated regen of the Buf-generated PHP archive.
 
-            Schema commit `${{ steps.schema.outputs.commit }}` (resolved from
-            `buf.build/openstatus/api`) differs from the `BUF_SCHEMA_COMMIT`
-            marker vendored in `scripts/regen.sh`.
+            Schema commit `${{ steps.schema.outputs.commit }}` resolved from
+            `buf.build/openstatus/api:main`.
 
-            `scripts/regen.sh` fetches the archive from the `main` label, so
-            `src/Gen` below is generated from that commit. Trigger this workflow
-            manually with a `commit` input to force a regen.
+            Source: ${{ steps.schema.outputs.source_control_url }}
+
+            `scripts/regen.sh` fetches the archive from the `main` label and
+            writes the resolved commit to `src/Gen/VERSION`. Trigger this
+            workflow manually with a `commit` input to override the resolved
+            value.
           branch: regen/auto-bump
           delete-branch: true

@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# BSR commit the vendored code was generated from. The archive is fetched by
-# label, so this is the only marker cron can diff to detect schema movement.
-readonly BUF_SCHEMA_COMMIT="7d7b7047611f"
+SCHEMA_COMMIT="${1:?usage: regen.sh <schema-commit>}"
 
 URL="https://buf.build/gen/archive/openstatus/api/protocolbuffers/php/main.zip"
 
@@ -19,6 +17,6 @@ mkdir -p "$ROOT/src/Gen"
 mv "$TMP/api_php/Openstatus" "$ROOT/src/Gen/Openstatus"
 mv "$TMP/api_php/GPBMetadata" "$ROOT/src/Gen/GPBMetadata"
 
-echo "${BUF_SCHEMA_COMMIT}" > "$ROOT/src/Gen/VERSION"
+echo "${SCHEMA_COMMIT}" > "$ROOT/src/Gen/VERSION"
 
-echo "Regenerated src/Gen from ${BUF_SCHEMA_COMMIT}"
+echo "Regenerated src/Gen from ${SCHEMA_COMMIT}"
