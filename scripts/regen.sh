@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Pinned Buf-generated PHP archive for buf.build/openstatus/api.
-# To upgrade: change this line, run `composer regen`, commit the result.
-readonly BUF_PHP_VERSION="v35.0-7d7b7047611f.1"
+SCHEMA_COMMIT="${1:?usage: regen.sh <schema-commit>}"
 
-URL="https://buf.build/gen/archive/openstatus/api/protocolbuffers/php/${BUF_PHP_VERSION}.zip"
+URL="https://buf.build/gen/archive/openstatus/api/protocolbuffers/php/main.zip"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
@@ -19,6 +17,6 @@ mkdir -p "$ROOT/src/Gen"
 mv "$TMP/api_php/Openstatus" "$ROOT/src/Gen/Openstatus"
 mv "$TMP/api_php/GPBMetadata" "$ROOT/src/Gen/GPBMetadata"
 
-echo "${BUF_PHP_VERSION}" > "$ROOT/src/Gen/VERSION"
+echo "${SCHEMA_COMMIT}" > "$ROOT/src/Gen/VERSION"
 
-echo "Regenerated src/Gen from ${BUF_PHP_VERSION}"
+echo "Regenerated src/Gen from ${SCHEMA_COMMIT}"

@@ -5,8 +5,8 @@ on:
     - cron: '0 9 * * 1'
   workflow_dispatch:
     inputs:
-      version:
-        description: 'Buf-generated PHP archive version to pin (e.g. v35.0-7d7b7047611f.1)'
+      commit:
+        description: 'BSR commit id to record and regen against (e.g. 65e5c3248a1e)'
         required: false
 
 jobs:
@@ -20,6 +20,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: bufbuild/buf-action@v1
+        with:
+          setup_only: true
+
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
         with:
@@ -27,13 +31,32 @@ jobs:
           extensions: json
           coverage: none
 
-      - name: Maybe override the pin
-        if: github.event.inputs.version != ''
+      - name: Resolve schema commit
+        id: schema
+        env:
+          OVERRIDE: ${{ github.event.inputs.commit }}
         run: |
-          sed -i 's|^readonly BUF_PHP_VERSION=.*|readonly BUF_PHP_VERSION="${{ github.event.inputs.version }}"|' scripts/regen.sh
+          resolved="$(buf registry module commit resolve \
+            buf.build/openstatus/api:main --format json)"
+          commit="$(printf '%s' "$resolved" | jq -r '.commit')"
+          source_url="$(printf '%s' "$resolved" | jq -r '.source_control_url')"
+
+          if [ -n "$OVERRIDE" ]; then
+            commit="$OVERRIDE"
+          fi
+
+          if [ -z "$commit" ] || [ "$commit" = "null" ]; then
+            echo "::error::schema commit discovery returned empty"
+            exit 1
+          fi
+
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "source_control_url=$source_url" >> "$GITHUB_OUTPUT"
 
       - name: Run regen
-        run: bash scripts/regen.sh
+        env:
+          RESOLVED: ${{ steps.schema.outputs.commit }}
+        run: bash scripts/regen.sh "$RESOLVED"
 
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress --no-interaction
@@ -47,13 +70,20 @@ jobs:
       - name: Open PR if anything changed
         uses: peter-evans/create-pull-request@v6
         with:
-          commit-message: 'chore: regen src/Gen from buf archive'
-          title: 'chore: regen src/Gen from buf archive'
+          token: ${{ secrets.SDK_BOT_TOKEN || github.token }}
+          commit-message: 'chore: regen src/Gen from schema commit ${{ steps.schema.outputs.commit }}'
+          title: 'chore: regen src/Gen from schema commit ${{ steps.schema.outputs.commit }}'
           body: |
-            Automated regen of the pinned Buf-generated PHP archive.
+            Automated regen of the Buf-generated PHP archive.
 
-            The pin lives in `scripts/regen.sh` (variable `BUF_PHP_VERSION`).
-            Trigger this workflow manually with a new `version` input to bump it,
-            or merge this PR if the cron run produced changes.
+            Schema commit `${{ steps.schema.outputs.commit }}` resolved from
+            `buf.build/openstatus/api:main`.
+
+            Source: ${{ steps.schema.outputs.source_control_url }}
+
+            `scripts/regen.sh` fetches the archive from the `main` label and
+            writes the resolved commit to `src/Gen/VERSION`. Trigger this
+            workflow manually with a `commit` input to override the resolved
+            value.
           branch: regen/auto-bump
           delete-branch: true
